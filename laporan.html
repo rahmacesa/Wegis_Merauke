@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laporan Warga - WebGIS Merauke</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-lg border border-slate-200 max-w-lg w-full p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h1 class="text-base font-bold text-slate-900">Kirim Laporan / Koreksi Data</h1>
+      <a href="index.html" class="text-xs text-emerald-600 hover:underline font-semibold">&larr; Kembali ke Peta</a>
+    </div>
+    <div id="msg" class="hidden p-3 rounded-lg text-xs border"></div>
+    <form id="form" class="space-y-3 text-xs">
+      <div>
+        <label class="block font-medium mb-1">Nama Pelapor</label>
+        <input id="nama_pelapor" type="text" required maxlength="100" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+      </div>
+      <div>
+        <label class="block font-medium mb-1">Distrik Terkait</label>
+        <select id="nama_distrik" required class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+          <option value="">Memuat...</option>
+        </select>
+      </div>
+      <div>
+        <label class="block font-medium mb-1">Kategori</label>
+        <select id="kategori" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+          <option>Koreksi Luas Wilayah</option>
+          <option>Pembaruan Jumlah Kampung</option>
+          <option>Keterangan Batas Wilayah</option>
+        </select>
+      </div>
+      <div>
+        <label class="block font-medium mb-1">Detail Pesan</label>
+        <textarea id="pesan" rows="3" required maxlength="1000" class="w-full px-3 py-2 rounded-lg border border-slate-300"></textarea>
+      </div>
+      <button id="btn" type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold">Kirim Laporan</button>
+    </form>
+  </div>
+
+  <script type="module">
+    import { db } from "./firebase-config.js";
+    import { collection, getDocs, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const msg = document.getElementById("msg");
+    const sel = document.getElementById("nama_distrik");
+    const btn = document.getElementById("btn");
+
+    function show(text, ok) {
+      msg.textContent = text;
+      msg.className = "p-3 rounded-lg text-xs border " + (ok
+        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+        : "bg-rose-50 border-rose-200 text-rose-700");
+    }
+
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, "distrik"));
+        const names = snap.docs.map((d) => d.data().nama_distrik).filter(Boolean).sort((a, b) => a.localeCompare(b));
+        sel.innerHTML = names.length
+          ? names.map((n) => `<option value="${n.replace(/"/g, "&quot;")}">Distrik ${n}</option>`).join("")
+          : '<option value="">Data distrik belum ada</option>';
+      } catch (e) {
+        console.error(e);
+        sel.innerHTML = '<option value="">Gagal memuat distrik</option>';
+      }
+    })();
+
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      try {
+        await addDoc(collection(db, "laporan_warga"), {
+          nama_pelapor: document.getElementById("nama_pelapor").value.trim(),
+          nama_distrik: sel.value,
+          kategori: document.getElementById("kategori").value,
+          pesan: document.getElementById("pesan").value.trim(),
+          status: "Menunggu",
+          created_at: serverTimestamp(),
+        });
+        show("Laporan Anda berhasil dikirim dan menunggu verifikasi Admin.", true);
+        e.target.reset();
+      } catch (err) {
+        console.error(err);
+        show("Gagal mengirim laporan: " + (err.code || err.message), false);
+      }
+      btn.disabled = false;
+    });
+  </script>
+</body>
+</html>

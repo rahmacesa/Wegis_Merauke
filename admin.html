@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Admin - WebGIS Merauke</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div id="gate" class="min-h-screen flex items-center justify-center text-sm text-slate-500">Memeriksa akses...</div>
+
+  <div id="app" class="hidden">
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-base font-bold text-slate-900">Dashboard Admin WebGIS Merauke</h1>
+        <p class="text-xs text-slate-500">Login sebagai: <span id="who"></span></p>
+      </div>
+      <div class="flex items-center gap-3 text-xs font-semibold">
+        <a href="index.html" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">Lihat Peta</a>
+        <button id="logout" class="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white">Logout</button>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-6 space-y-6">
+      <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <h2 id="form-title" class="text-sm font-bold text-slate-900 mb-3">Tambah Data Distrik Baru</h2>
+        <form id="form" class="grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs">
+          <input type="hidden" id="f-id">
+          <div class="sm:col-span-1">
+            <label class="block font-medium mb-1">Kode Wilayah</label>
+            <input id="f-kode" required placeholder="93.01.xx" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-medium mb-1">Nama Distrik</label>
+            <input id="f-nama" required class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block font-medium mb-1">Luas (km²)</label>
+            <input id="f-luas" type="number" step="0.01" required class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block font-medium mb-1">Kampung</label>
+            <input id="f-kampung" type="number" required value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-1">
+            <label class="block font-medium mb-1">Kelurahan</label>
+            <input id="f-kel" type="number" required value="0" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-4">
+            <label class="block font-medium mb-1">Keterangan</label>
+            <input id="f-ket" class="w-full px-3 py-2 rounded-lg border border-slate-300">
+          </div>
+          <div class="sm:col-span-2 flex items-end gap-2">
+            <button type="submit" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Simpan</button>
+            <button type="button" id="cancel" class="hidden py-2 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 font-semibold">Batal</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <h2 class="text-sm font-bold text-slate-900">Data Luas Wilayah Distrik Kabupaten Merauke</h2>
+          <button id="seed" class="hidden text-xs px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold">Impor 22 Distrik Awal</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <tr>
+                <th class="py-3 px-4">Kode</th>
+                <th class="py-3 px-4">Nama Distrik</th>
+                <th class="py-3 px-4 text-right">Luas (km²)</th>
+                <th class="py-3 px-4 text-right">Kampung</th>
+                <th class="py-3 px-4 text-right">Kelurahan</th>
+                <th class="py-3 px-4 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-slate-900">Laporan / Koreksi dari Masyarakat</h2>
+        <div id="laporan" class="space-y-2"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { auth, db, getRole } from "./firebase-config.js";
+    import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { collection, getDocs, addDoc, setDoc, updateDoc, deleteDoc, doc, query, orderBy, writeBatch, serverTimestamp }
+      from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const SEED = [{"kode_wilayah": "93.01.13", "nama_distrik": "Animha", "luas_km2": 1916.38, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Animha di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.10", "nama_distrik": "Elikobel", "luas_km2": 2205.75, "jml_kampung": 12, "jml_kelurahan": 0, "keterangan": "Distrik Elikobel di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.20", "nama_distrik": "Ilwayab", "luas_km2": 2496.67, "jml_kampung": 4, "jml_kelurahan": 0, "keterangan": "Distrik Ilwayab di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.07", "nama_distrik": "Jagebob", "luas_km2": 1715.44, "jml_kampung": 14, "jml_kelurahan": 0, "keterangan": "Distrik Jagebob di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.17", "nama_distrik": "Kaptel", "luas_km2": 3445.12, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Kaptel di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.04", "nama_distrik": "Kimaam", "luas_km2": 4288.03, "jml_kampung": 13, "jml_kelurahan": 0, "keterangan": "Distrik Kimaam di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.22", "nama_distrik": "Kontuar", "luas_km2": 3258.54, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Kontuar di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.11", "nama_distrik": "Kurik", "luas_km2": 764.45, "jml_kampung": 13, "jml_kelurahan": 0, "keterangan": "Distrik Kurik di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.14", "nama_distrik": "Malind", "luas_km2": 544.94, "jml_kampung": 7, "jml_kelurahan": 0, "keterangan": "Distrik Malind di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.01", "nama_distrik": "Merauke", "luas_km2": 617.89, "jml_kampung": 5, "jml_kelurahan": 11, "keterangan": "Distrik Merauke di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.02", "nama_distrik": "Muting", "luas_km2": 2785.95, "jml_kampung": 12, "jml_kelurahan": 0, "keterangan": "Distrik Muting di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.12", "nama_distrik": "Naukenjerai", "luas_km2": 1768.61, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Naukenjerai di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.16", "nama_distrik": "Ngguti", "luas_km2": 2332.18, "jml_kampung": 6, "jml_kelurahan": 0, "keterangan": "Distrik Ngguti di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.03", "nama_distrik": "Okaba", "luas_km2": 1812.52, "jml_kampung": 9, "jml_kelurahan": 0, "keterangan": "Distrik Okaba di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.21", "nama_distrik": "Padua", "luas_km2": 1351.43, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Padua di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.05", "nama_distrik": "Semangga", "luas_km2": 357.69, "jml_kampung": 10, "jml_kelurahan": 0, "keterangan": "Distrik Semangga di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.08", "nama_distrik": "Sota", "luas_km2": 2378.31, "jml_kampung": 5, "jml_kelurahan": 0, "keterangan": "Distrik Sota di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.18", "nama_distrik": "Tabonji", "luas_km2": 3029.29, "jml_kampung": 7, "jml_kelurahan": 0, "keterangan": "Distrik Tabonji di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.06", "nama_distrik": "Tanah Miring", "luas_km2": 1117.4, "jml_kampung": 14, "jml_kelurahan": 0, "keterangan": "Distrik Tanah Miring di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.15", "nama_distrik": "Tubang", "luas_km2": 1881.46, "jml_kampung": 6, "jml_kelurahan": 0, "keterangan": "Distrik Tubang di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.09", "nama_distrik": "Ulilin", "luas_km2": 3630.31, "jml_kampung": 11, "jml_kelurahan": 0, "keterangan": "Distrik Ulilin di Kabupaten Merauke, Provinsi Papua Selatan."}, {"kode_wilayah": "93.01.19", "nama_distrik": "Waan", "luas_km2": 1315.01, "jml_kampung": 6, "jml_kelurahan": 0, "keterangan": "Distrik Waan di Kabupaten Merauke, Provinsi Papua Selatan."}];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    let distrik = [];
+
+    // ---- Guard akses ----
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return (location.href = "login.html");
+      const role = await getRole(user);
+      if (role !== "admin") {
+        $("gate").textContent = "Akun ini bukan Admin. Mengalihkan ke peta...";
+        return setTimeout(() => (location.href = "index.html"), 1500);
+      }
+      $("who").textContent = user.email;
+      $("gate").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      loadAll();
+    });
+
+    $("logout").addEventListener("click", async () => {
+      await signOut(auth);
+      location.href = "login.html";
+    });
+
+    // ---- Distrik ----
+    async function loadDistrik() {
+      const snap = await getDocs(collection(db, "distrik"));
+      distrik = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nama_distrik).localeCompare(String(b.nama_distrik)));
+      $("seed").classList.toggle("hidden", distrik.length > 0);
+      $("tbody").innerHTML = distrik.map((r) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 font-mono">${esc(r.kode_wilayah)}</td>
+          <td class="py-2.5 px-4 font-semibold">${esc(r.nama_distrik)}</td>
+          <td class="py-2.5 px-4 text-right font-semibold">${Number(r.luas_km2 || 0).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td class="py-2.5 px-4 text-right">${Number(r.jml_kampung || 0)}</td>
+          <td class="py-2.5 px-4 text-right">${Number(r.jml_kelurahan || 0)}</td>
+          <td class="py-2.5 px-4 text-center space-x-2">
+            <button data-edit="${esc(r.id)}" class="text-sky-600 hover:underline font-semibold">Edit</button>
+            <button data-del="${esc(r.id)}" class="text-rose-600 hover:underline font-semibold">Hapus</button>
+          </td>
+        </tr>`).join("") || '<tr><td colspan="6" class="py-6 text-center text-slate-500">Belum ada data.</td></tr>';
+    }
+
+    $("tbody").addEventListener("click", async (e) => {
+      const editId = e.target.dataset.edit, delId = e.target.dataset.del;
+      if (editId) {
+        const r = distrik.find((x) => x.id === editId);
+        if (!r) return;
+        $("f-id").value = r.id;
+        $("f-kode").value = r.kode_wilayah || "";
+        $("f-nama").value = r.nama_distrik || "";
+        $("f-luas").value = r.luas_km2 ?? "";
+        $("f-kampung").value = r.jml_kampung ?? 0;
+        $("f-kel").value = r.jml_kelurahan ?? 0;
+        $("f-ket").value = r.keterangan || "";
+        $("form-title").textContent = "Edit Data Distrik";
+        $("cancel").classList.remove("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (delId && confirm("Hapus data distrik ini?")) {
+        await deleteDoc(doc(db, "distrik", delId));
+        loadDistrik();
+      }
+    });
+
+    function resetForm() {
+      $("form").reset();
+      $("f-id").value = "";
+      $("f-kampung").value = 0;
+      $("f-kel").value = 0;
+      $("form-title").textContent = "Tambah Data Distrik Baru";
+      $("cancel").classList.add("hidden");
+    }
+    $("cancel").addEventListener("click", resetForm);
+
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = {
+        kode_wilayah: $("f-kode").value.trim(),
+        nama_distrik: $("f-nama").value.trim(),
+        luas_km2: parseFloat($("f-luas").value) || 0,
+        jml_kampung: parseInt($("f-kampung").value, 10) || 0,
+        jml_kelurahan: parseInt($("f-kel").value, 10) || 0,
+        keterangan: $("f-ket").value.trim(),
+        updated_at: serverTimestamp(),
+      };
+      try {
+        const id = $("f-id").value;
+        if (id) await setDoc(doc(db, "distrik", id), data, { merge: true });
+        else await addDoc(collection(db, "distrik"), data);
+        resetForm();
+        loadDistrik();
+      } catch (err) {
+        alert("Gagal menyimpan: " + (err.code || err.message));
+      }
+    });
+
+    $("seed").addEventListener("click", async () => {
+      if (!confirm("Impor 22 data distrik awal ke Firestore?")) return;
+      const batch = writeBatch(db);
+      SEED.forEach((r) => batch.set(doc(collection(db, "distrik")), { ...r, updated_at: serverTimestamp() }));
+      await batch.commit();
+      loadDistrik();
+    });
+
+    // ---- Laporan warga ----
+    async function loadLaporan() {
+      const snap = await getDocs(query(collection(db, "laporan_warga"), orderBy("created_at", "desc")));
+      $("laporan").innerHTML = snap.docs.map((d) => {
+        const l = d.data();
+        const actions = l.status === "Menunggu" ? `
+          <div class="flex gap-2">
+            <button data-rep="${d.id}" data-st="Disetujui" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">Setujui</button>
+            <button data-rep="${d.id}" data-st="Ditolak" class="px-2.5 py-1 rounded bg-rose-600 text-white font-semibold">Tolak</button>
+          </div>` : "";
+        return `
+        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <p class="font-bold text-slate-900">Distrik ${esc(l.nama_distrik)} &bull; ${esc(l.kategori)} (${esc(l.status)})</p>
+            <p class="text-slate-700 mt-0.5">${esc(l.pesan)} &mdash; <em>oleh ${esc(l.nama_pelapor)}</em></p>
+          </div>${actions}
+        </div>`;
+      }).join("") || '<p class="text-xs text-slate-500">Belum ada laporan.</p>';
+    }
+
+    $("laporan").addEventListener("click", async (e) => {
+      const id = e.target.dataset.rep;
+      if (!id) return;
+      await updateDoc(doc(db, "laporan_warga", id), { status: e.target.dataset.st });
+      loadLaporan();
+    });
+
+    async function loadAll() {
+      try {
+        await Promise.all([loadDistrik(), loadLaporan()]);
+      } catch (err) {
+        console.error(err);
+        alert("Gagal memuat data: " + (err.code || err.message));
+      }
+    }
+  </script>
+</body>
+</html>

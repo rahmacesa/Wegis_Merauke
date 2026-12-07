@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Hanya boleh membaca dokumen miliknya sendiri; tidak ada yang bisa menulis dari klien
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Peta publik boleh membaca; hanya admin yang boleh mengubah
+    match /distrik/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Warga boleh mengirim laporan (status harus "Menunggu"); admin yang mengelola
+    match /laporan_warga/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['nama_pelapor','nama_distrik','kategori','pesan','status','created_at'])
+        && request.resource.data.status == 'Menunggu'
+        && request.resource.data.nama_pelapor is string && request.resource.data.nama_pelapor.size() <= 100
+        && request.resource.data.pesan is string && request.resource.data.pesan.size() <= 1000;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
